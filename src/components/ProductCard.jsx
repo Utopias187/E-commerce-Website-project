@@ -1,24 +1,23 @@
-import { Link } from 'react-router-dom'
-import { useCart } from '../context/CartContext'
+import { Link } from 'react-router';
+import { useCart } from '../context/CartContext';
+import { formatPrice } from '../utils/money';
+import ProductImage from './ProductImage';
 
-const ProductCard = ({ product }) => {
-  const { addToCart } = useCart()
+export default function ProductCard({ product }) {
+  const { add } = useCart();
+  const soldOut = product.stock < 1;
 
   return (
-    <div className="product-card">
-      <Link to={`/product/${product.id}`}>
-        <img src={product.image} alt={product.title} />
-        <h3>{product.title}</h3>
-        <p className="price">${product.price.toFixed(2)}</p>
+    <article className="card flex flex-col gap-3">
+      <Link to={`/product/${product._id}`} className="space-y-2">
+        <ProductImage product={product} className="h-40 w-full" />
+        <h3 className="font-semibold">{product.name}</h3>
+        <p>{formatPrice(product.price)}</p>
       </Link>
-      <button 
-        className="add-to-cart"
-        onClick={() => addToCart(product)}
-      >
-        Add to Cart
+      <button className="btn mt-auto" disabled={soldOut} onClick={() => add(product)}
+              aria-label={soldOut ? undefined : `Add ${product.name} to cart`}>
+        {soldOut ? 'Out of stock' : 'Add to cart'}
       </button>
-    </div>
-  )
+    </article>
+  );
 }
-
-export default ProductCard

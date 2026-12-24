@@ -1,12 +1,5 @@
-const stripeKey = process.env.STRIPE_SECRET;
-if (!stripeKey) {
-  throw new Error('STRIPE_SECRET missing in server/.env');
-}
-
-const Stripe = require('stripe');
-const stripe = new Stripe(stripeKey);
-
 const router = require('express').Router();
+const ctl = require('../controllers/payment');
 const { protect } = require('../middleware/auth');
 
 /**
@@ -19,7 +12,7 @@ const { protect } = require('../middleware/auth');
  * /api/payments/intent:
  *   post:
  *     tags: [Payments]
- *     summary: Create Stripe PaymentIntent
+ *     summary: Start paying for an order. The server charges the order's own total.
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
@@ -27,23 +20,36 @@ const { protect } = require('../middleware/auth');
  *         application/json:
  *           schema:
  *             type: object
- *             required: [amount, orderId]
+ *             required: [orderId]
  *             properties:
- *               amount:  { type: number, example: 49.99 }
  *               orderId: { type: string }
  *     responses:
- *       200: { description: Returns clientSecret }
+ *       200: { description: Returns clientSecret, or the order if it is already paid }
+ *       404: { description: Order not found }
+ *       409: { description: Order is already paid or closed }
  */
-router.post('/intent', protect, async (req, res, next) => {
-  try {
-    const { amount, orderId } = req.body;
-    const pi = await stripe.paymentIntents.create({
-      amount:   Math.round(amount * 100),
-      currency: 'usd',
-      metadata: { orderId }
-    });
-    res.json({ clientSecret: pi.client_secret });
-  } catch (err) { next(err); }
-});
+router.post('/intent', protect, ctl.intent);
+
+/**
+ * @swagger
+ * /api/payments/confirm:
+ *   post:
+ *     tags: [Payments]
+ *     summary: Check the payment with Stripe and mark the order paid
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [orderId]
+ *             properties:
+ *               orderId: { type: string }
+ *     responses:
+ *       200: { description: Order object }
+ *       402: { description: Stripe has not received the full payment }
+ */
+router.post('/confirm', protect, ctl.confirm);
 
 module.exports = router;

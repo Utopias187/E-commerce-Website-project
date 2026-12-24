@@ -1,76 +1,89 @@
-/* server/controllers/order.js */
-
+const { isValidObjectId } = require('mongoose');
 const Order   = require('../models/Order');
 const Product = require('../models/Product');
+const httpError    = require('../utils/httpError');
+const asyncHandler = require('../utils/asyncHandler');
+const { toCents, toDollars, SHIPPING_CENTS } = require('../utils/money');
 
-/* helper used by create */
-async function validateStock(items) {
-  for (const it of items) {
-    const p = await Product.findById(it.product);
-    if (!p || p.stock < it.qty) {
-      throw new Error(`${p?.name || 'Item'} is out of stock`);
-    }
-    it.price = p.price; // snapshot price
+const MAX_LINES = 50;
+const MAX_QTY   = 99;
+
+/* Check the requested items and combine repeated products: Map of product id to quantity. */
+function readItems(items) {
+  if (!Array.isArray(items) || !items.length || items.length > MAX_LINES)
+    throw httpError(400, 'An order needs between 1 and 50 items');
+
+  const wanted = new Map();
+  for (const item of items) {
+    const id = item?.product;
+    if (typeof id !== 'string' || !isValidObjectId(id)) throw httpError(400, 'Unknown product');
+    const qty = (wanted.get(id) ?? 0) + (Number.isInteger(item.qty) && item.qty > 0 ? item.qty : NaN);
+    if (!(qty <= MAX_QTY)) throw httpError(400, `Quantity must be a whole number from 1 to ${MAX_QTY}`);
+    wanted.set(id, qty);
   }
+  return wanted;
 }
 
-exports.create = async (req, res, next) => {
-  try {
-    const { items, shipping } = req.body;
-    await validateStock(items);
+/* Names and prices come from the database, never from the request. */
+async function priceItems(wanted) {
+  const products = await Product.find({ _id: { $in: [...wanted.keys()] } });
+  const byId = new Map(products.map(p => [p.id, p]));
 
-    const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+  return [...wanted].map(([id, qty]) => {
+    const product = byId.get(id);
+    if (!product) throw httpError(400, 'A product in your cart is no longer available');
+    if (product.stock < qty) throw httpError(400, `${product.name} is out of stock`);
+    return { product: product._id, name: product.name, price: product.price, qty };
+  });
+}
 
-    const order = await Order.create({
-      user: req.user._id,
-      items,
-      shipping,
-      total,
-      status: 'pending'
-    });
+async function findOwnOrder(req) {
+  const order = await Order.findById(req.params.id);
+  // Someone else's order looks the same as one that does not exist.
+  if (!order || !order.user.equals(req.user._id)) throw httpError(404, 'Order not found');
+  return order;
+}
 
-    res.status(201).json(order);
-  } catch (err) { next(err); }
-};
+exports.create = asyncHandler(async (req, res) => {
+  const items = await priceItems(readItems(req.body.items));
+  const subtotal = items.reduce((sum, i) => sum + toCents(i.price) * i.qty, 0);
 
-exports.mine = async (req, res, next) => {
-  try {
-    const mine = await Order.find({ user: req.user._id }).sort('-createdAt');
-    res.json(mine);
-  } catch (err) { next(err); }
-};
+  const order = await Order.create({
+    user: req.user._id,
+    items,
+    shipping: req.body.shipping,
+    subtotal: toDollars(subtotal),
+    shippingCost: toDollars(SHIPPING_CENTS),
+    total: toDollars(subtotal + SHIPPING_CENTS)
+  });
+  res.status(201).json(order);
+});
 
-exports.update = async (req, res, next) => {
-  try {
-    const ord = await Order.findById(req.params.id);
-    if (!ord) return res.status(404).json({ msg: 'Order not found' });
-    if (!ord.user.equals(req.user._id) && req.user.role !== 'admin')
-      return res.status(403).json({ msg: 'Forbidden' });
+exports.mine = asyncHandler(async (req, res) =>
+  res.json(await Order.find({ user: req.user._id }).sort('-createdAt')));
 
-    Object.assign(ord, req.body);
-    await ord.save();
-    res.json(ord);
-  } catch (err) { next(err); }
-};
+exports.getOne = asyncHandler(async (req, res) => res.json(await findOwnOrder(req)));
 
-/* ── ADMIN‑ONLY ───────────────────────────────────────── */
+/* Customers can only change the address, and only before paying. */
+exports.updateShipping = asyncHandler(async (req, res) => {
+  const order = await findOwnOrder(req);
+  if (order.status !== 'pending') throw httpError(409, 'A paid order cannot be changed');
+  order.shipping = req.body.shipping;
+  await order.save();
+  res.json(order);
+});
 
-exports.listAll = async (_req, res, next) => {
-  try {
-    const all = await Order.find()
-      .populate('user', 'email')
-      .sort('-createdAt');
-    res.json(all);
-  } catch (err) { next(err); }
-};
+/* ── Admin only ───────────────────────────────────────── */
 
-exports.updateStatus = async (req, res, next) => {
-  try {
-    const ord = await Order.findByIdAndUpdate(
-      req.params.id,
-      { status: req.body.status },
-      { new: true }
-    );
-    res.json(ord);
-  } catch (err) { next(err); }
-};
+exports.listAll = asyncHandler(async (_req, res) =>
+  res.json(await Order.find().populate('user', 'email').sort('-createdAt')));
+
+exports.updateStatus = asyncHandler(async (req, res) => {
+  const { status } = req.body;
+  if (!Order.STATUSES.includes(status)) throw httpError(400, 'Unknown status');
+
+  const order = await Order.findByIdAndUpdate(req.params.id, { status }, { returnDocument: 'after' })
+    .populate('user', 'email');
+  if (!order) throw httpError(404, 'Order not found');
+  res.json(order);
+});

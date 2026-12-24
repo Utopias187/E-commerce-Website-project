@@ -1,10 +1,7 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
-import jwtDecode from 'jwt-decode';
 
 export default function AdminRoute({ children }) {
-  const { token } = useAuth();
-  if (!token) return <Navigate to="/" replace />;
-  const { role } = jwtDecode(token);
-  return role === 'admin' ? children : <Navigate to="/" replace />;
+  const { isAdmin } = useAuth();
+  return isAdmin ? children : <Navigate to="/" replace />;
 }

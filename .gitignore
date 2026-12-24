@@ -3,11 +3,12 @@
 # ===============================
 .env
 .env.*
-!.env.example
 server/.env
 client/.env
 server/.env.*
 client/.env.*
+!.env.example
+!server/.env.example
 
 # ===============================
 # NODE / BUILD

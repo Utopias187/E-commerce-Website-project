@@ -1,23 +1,24 @@
-// server/middleware/auth.js
-const jwt  = require('jsonwebtoken');
 const User = require('../models/User');
+const httpError    = require('../utils/httpError');
+const asyncHandler = require('../utils/asyncHandler');
+const { readUserId } = require('../utils/token');
 
-exports.protect = async (req, res, next) => {
-  const hdr = req.headers.authorization || '';
-  const token = hdr.startsWith('Bearer ') ? hdr.split(' ')[1] : null;
-  if (!token) return res.status(401).json({ msg: 'No token' });
-
+async function userIdFrom(header = '') {
+  if (!header.startsWith('Bearer ')) throw httpError(401, 'Please log in');
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id).select('-password');
-    next();
-  } catch (err) {
-    res.status(401).json({ msg: 'Invalid token' });
+    return await readUserId(header.slice('Bearer '.length));
+  } catch {
+    throw httpError(401, 'Please log in again');
   }
-};
+}
 
-exports.admin = (req, res, next) => {
-  if (req.user?.role !== 'admin')
-    return res.status(403).json({ msg: 'Admin only' });
+exports.protect = asyncHandler(async (req, _res, next) => {
+  const id = await userIdFrom(req.headers.authorization);
+  req.user = await User.findById(id).select('-password');
+  if (!req.user) throw httpError(401, 'Please log in again'); // account was deleted
   next();
-};
+});
+
+/* Always use after protect, which loads req.user. */
+exports.admin = (req, _res, next) =>
+  next(req.user?.role === 'admin' ? undefined : httpError(403, 'Admin only'));

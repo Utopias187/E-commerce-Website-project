@@ -29,11 +29,10 @@ const ctl = require('../controllers/order');
  *                   properties:
  *                     product: { type: string }
  *                     qty:     { type: integer, minimum: 1 }
- *               shipping:
- *                 type: object
+ *               shipping: { $ref: '#/components/schemas/Shipping' }
  *     responses:
- *       201: { description: Created }
- *       400: { description: Out of stock }
+ *       201: { description: Created. Prices and total are worked out by the server. }
+ *       400: { description: Invalid items or address, or out of stock }
  *   get:
  *     tags: [Orders]
  *     summary: Get orders belonging to logged‑in user
@@ -46,23 +45,6 @@ router.post('/', protect, ctl.create)
 
 /**
  * @swagger
- * /api/orders/{id}:
- *   put:
- *     tags: [Orders]
- *     summary: User updates their order (address, etc.)
- *     security: [{ bearerAuth: [] }]
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema: { type: string }
- *     responses:
- *       200: { description: Updated }
- */
-router.put('/:id', protect, ctl.update);
-
-/**
- * @swagger
  * /api/orders/admin/all:
  *   get:
  *     tags: [Orders]
@@ -71,7 +53,48 @@ router.put('/:id', protect, ctl.update);
  *     responses:
  *       200: { description: Array of orders }
  */
-router.get('/admin/all', admin, ctl.listAll);
+router.get('/admin/all', protect, admin, ctl.listAll);
+
+/**
+ * @swagger
+ * /api/orders/{id}:
+ *   get:
+ *     tags: [Orders]
+ *     summary: Get one of the logged-in user's orders
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200: { description: Order object }
+ *       404: { description: Not found, or belongs to someone else }
+ *   put:
+ *     tags: [Orders]
+ *     summary: Change the shipping address of an unpaid order
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [shipping]
+ *             properties:
+ *               shipping: { $ref: '#/components/schemas/Shipping' }
+ *     responses:
+ *       200: { description: Updated }
+ *       409: { description: Already paid }
+ */
+router.route('/:id')
+  .get(protect, ctl.getOne)
+  .put(protect, ctl.updateShipping);
 
 /**
  * @swagger
@@ -96,6 +119,6 @@ router.get('/admin/all', admin, ctl.listAll);
  *     responses:
  *       200: { description: Updated }
  */
-router.put('/:id/status', admin, ctl.updateStatus);
+router.put('/:id/status', protect, admin, ctl.updateStatus);
 
 module.exports = router;
