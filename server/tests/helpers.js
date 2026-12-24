@@ -3,7 +3,7 @@ process.env.JWT_SECRET = 'test-only-secret';
 
 const { before, after, afterEach } = require('node:test');
 const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryServer } = require('mongodb-memory-server-core');
 const request = require('supertest');
 const app     = require('../app');
 const User    = require('../models/User');
