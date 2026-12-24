@@ -64,7 +64,7 @@ npm run lint               # website and API
 npm --prefix server test   # API
 ```
 
-The API tests run against a temporary MongoDB, which is downloaded the first time. To use one you
+The API tests run against a temporary MongoDB, which is downloaded (about 900 MB) the first time. To use one you
 already have, set `MONGOMS_SYSTEM_BINARY` to the path of its `mongod` program.
 
 ## Project layout
