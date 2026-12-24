@@ -1,34 +1,31 @@
-import { useEffect, useState } from 'react'
-import ProductCard from '../components/ProductCard'
-import axios from 'axios'
+import { useState } from 'react';
+import ProductGrid from '../components/ProductGrid';
 
-const HomePage = () => {
-  const [products, setProducts] = useState([])
-  const [loading, setLoading] = useState(true)
+const SORTS = {
+  default: () => 0,
+  'price-asc': (a, b) => a.price - b.price,
+  'price-desc': (a, b) => b.price - a.price,
+};
 
-  useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const response = await axios.get('https://fakestoreapi.com/products')
-        setProducts(response.data)
-      } catch (error) {
-        console.error('Error fetching products:', error)
-      } finally {
-        setLoading(false)
-      }
-    }
-    fetchProducts()
-  }, [])
-
-  if (loading) return <div className="text-center">Loading...</div>
+export default function HomePage({ products }) {
+  const [sort, setSort] = useState('default');
 
   return (
-    <div className="products-grid">
-      {products.map(product => (
-        <ProductCard key={product.id} product={product} />
-      ))}
-    </div>
-  )
+    <>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold">Products</h1>
+        <label>
+          Sort by{' '}
+          <select className="rounded border bg-white p-2" value={sort} onChange={e => setSort(e.target.value)}>
+            <option value="default">Default</option>
+            <option value="price-asc">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
+          </select>
+        </label>
+      </div>
+      {products.length
+        ? <ProductGrid products={products.toSorted(SORTS[sort])} />
+        : <p>No products yet.</p>}
+    </>
+  );
 }
-
-export default HomePage

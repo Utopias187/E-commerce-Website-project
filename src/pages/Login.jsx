@@ -1,61 +1,44 @@
-// client/src/pages/Login.jsx
 import { useState } from 'react';
-import api from '../api';
+import { Link, Navigate, useLocation } from 'react-router';
+import api, { errorMessage } from '../api';
+import Field from '../components/Field';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
 
 export default function Login() {
+  const { token, login } = useAuth();
+  const { state } = useLocation();
   const [form, setForm] = useState({ email: '', password: '' });
-  const [state, setState] = useState({ loading: false, error: '' });
-  const { login } = useAuth();
-  const nav = useNavigate();
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
 
-  const handle = async e => {
+  if (token) return <Navigate to={state?.from ?? '/'} replace />;
+
+  const change = e => setForm({ ...form, [e.target.name]: e.target.value });
+
+  const submit = async e => {
     e.preventDefault();
-    setState({ loading: true, error: '' });
-
+    setSending(true);
+    setError('');
     try {
-      const res = await api.post('/api/auth/login', form);
-      login(res.data.token);
-      nav('/');
+      const { data } = await api.post('/api/auth/login', form);
+      login(data.token);
     } catch (err) {
-      const msg =
-        err.response?.status === 401
-          ? 'Invalid email or password'
-          : 'Server error—try again';
-      setState({ loading: false, error: msg });
+      setError(err.response?.status === 401
+        ? 'Wrong email or password'
+        : errorMessage(err, 'Could not log in. Please try again.'));
+      setSending(false);
     }
   };
 
   return (
-    <form
-      onSubmit={handle}
-      className="max-w-xs mx-auto space-y-4 pt-10"
-      noValidate
-    >
-      <input
-        className="border p-2 w-full"
-        type="email"
-        placeholder="Email"
-        value={form.email}
-        onChange={e => setForm({ ...form, email: e.target.value })}
-        required
-      />
-      <input
-        className="border p-2 w-full"
-        type="password"
-        placeholder="Password"
-        value={form.password}
-        onChange={e => setForm({ ...form, password: e.target.value })}
-        required
-      />
-      <button
-        className="bg-blue-600 text-white px-4 py-2 w-full disabled:opacity-50"
-        disabled={state.loading}
-      >
-        {state.loading ? 'Logging in…' : 'Login'}
-      </button>
-      {state.error && <p className="text-red-600 text-center">{state.error}</p>}
+    <form onSubmit={submit} className="mx-auto max-w-sm space-y-4">
+      <h1 className="text-2xl font-bold">Log in</h1>
+      <Field label="Email" name="email" type="email" autoComplete="email" required value={form.email} onChange={change} />
+      <Field label="Password" name="password" type="password" autoComplete="current-password" required
+             value={form.password} onChange={change} />
+      <button className="btn w-full" disabled={sending}>{sending ? 'Logging in…' : 'Log in'}</button>
+      {error && <p role="alert" className="error">{error}</p>}
+      <p>New here? <Link to="/register" state={state} className="link">Create an account</Link></p>
     </form>
   );
 }

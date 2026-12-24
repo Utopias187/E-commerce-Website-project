@@ -1,42 +1,31 @@
-/* client/src/components/NavBar.jsx */
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import jwtDecode from 'jwt-decode';
+import SearchComponent from './SearchComponent';
 
-export default function NavBar() {
-  const { token, logout } = useAuth();
-  const { items } = useCart();
-  const cartQty = items.reduce((s, i) => s + i.qty, 0);
-  const role = token ? jwtDecode(token).role : '';
+export default function NavBar({ products }) {
+  const { token, isAdmin, logout } = useAuth();
+  const { count } = useCart();
 
   return (
-    <header className="bg-gray-900 text-white p-4 flex items-center gap-6">
-      <Link to="/" className="font-bold text-lg">Da Sto</Link>
-
-      <nav className="flex gap-4 flex-1">
-        <Link to="/">Home</Link>
-        {role === 'admin' && <Link to="/admin">Dashboard</Link>}
-        <Link to="/orders">Orders</Link>
-      </nav>
-
-      <Link to="/cart" className="relative">
-        Cart
-        {cartQty > 0 && (
-          <span className="absolute -top-2 -right-4 bg-red-600 rounded-full px-2 text-xs">
-            {cartQty}
-          </span>
+    <header className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-gray-900 p-4 text-white">
+      <Link to="/" className="text-lg font-bold">Da Sto</Link>
+      <SearchComponent products={products} />
+      <nav aria-label="Main" className="ml-auto flex flex-wrap gap-4">
+        {isAdmin && <Link to="/admin">Dashboard</Link>}
+        <Link to="/cart">Cart{count > 0 && ` (${count})`}</Link>
+        {token ? (
+          <>
+            <Link to="/orders">Orders</Link>
+            <button onClick={logout} className="underline">Log out</button>
+          </>
+        ) : (
+          <>
+            <Link to="/login">Log in</Link>
+            <Link to="/register">Register</Link>
+          </>
         )}
-      </Link>
-
-      {token ? (
-        <button onClick={logout} className="ml-6 underline">Logout</button>
-      ) : (
-        <>
-          <Link to="/login" className="ml-6">Login</Link>
-          <Link to="/register">Register</Link>
-        </>
-      )}
+      </nav>
     </header>
   );
 }

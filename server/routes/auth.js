@@ -22,9 +22,11 @@ const { register, login, logout } = require('../controllers/auth');
  *             properties:
  *               name:     { type: string }
  *               email:    { type: string, format: email }
- *               password: { type: string, minLength: 6 }
+ *               password: { type: string, minLength: 8 }
  *     responses:
  *       201: { description: JWT issued }
+ *       400: { description: Invalid details }
+ *       409: { description: Email already registered }
  */
 router.post('/register', register);
 
