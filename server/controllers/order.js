@@ -3,6 +3,7 @@ const Order   = require('../models/Order');
 const Product = require('../models/Product');
 const httpError    = require('../utils/httpError');
 const asyncHandler = require('../utils/asyncHandler');
+const sellOrder    = require('../utils/sellOrder');
 const { toCents, toDollars, SHIPPING_CENTS } = require('../utils/money');
 
 const MAX_LINES = 50;
@@ -82,8 +83,14 @@ exports.updateStatus = asyncHandler(async (req, res) => {
   const { status } = req.body;
   if (!Order.STATUSES.includes(status)) throw httpError(400, 'Unknown status');
 
-  const order = await Order.findByIdAndUpdate(req.params.id, { status }, { returnDocument: 'after' })
-    .populate('user', 'email');
-  if (!order) throw httpError(404, 'Order not found');
-  res.json(order);
+  if (status === 'pending') throw httpError(409, 'An order cannot go back to pending');
+
+  const { id } = req.params;
+  const sold = status !== 'cancelled' && await sellOrder(id, status);
+  const order = sold || await Order.findOneAndUpdate(
+    { _id: id, status: { $ne: 'cancelled' } }, { status }, { returnDocument: 'after' });
+  if (!order) throw await Order.exists({ _id: id })
+    ? httpError(409, 'A cancelled order cannot be reopened')
+    : httpError(404, 'Order not found');
+  res.json(await order.populate('user', 'email'));
 });

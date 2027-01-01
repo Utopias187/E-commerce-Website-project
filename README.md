@@ -1,6 +1,10 @@
 # Da Sto: full-stack online store
 
+[![tests](https://github.com/Utopias187/E-commerce-Website-project/actions/workflows/test.yml/badge.svg)](https://github.com/Utopias187/E-commerce-Website-project/actions/workflows/test.yml)
+
 An online store by Francisco Jaimes, built with React, Express, MongoDB and Stripe.
+
+![The store's home page, with three demo products](docs/store.png)
 
 ## Features
 
@@ -21,6 +25,10 @@ The browser is never trusted with money:
 2. The server charges the total saved on the order, and only for the customer who placed it.
 3. The server asks Stripe whether the payment succeeded, and for the full amount, before marking an
    order paid and reducing stock.
+4. Stripe also calls the server directly (a webhook), so an order is finished even if the customer pays
+   and closes the page. The server checks Stripe's signature on each call.
+
+However many of these arrive, and in any order, stock is reduced once.
 
 ## Run it locally
 
@@ -54,7 +62,13 @@ npm run dev
 - API docs: http://localhost:5001/api-docs
 
 To try a payment, use Stripe test-mode keys and one of
-[Stripe's test cards](https://docs.stripe.com/testing).
+[Stripe's test cards](https://docs.stripe.com/testing). To receive webhooks as well, install the
+[Stripe CLI](https://docs.stripe.com/stripe-cli), run the command below, and put the `whsec_` secret it
+prints in `STRIPE_WEBHOOK_SECRET`:
+
+```bash
+stripe listen --events payment_intent.succeeded --forward-to localhost:5001/api/payments/webhook
+```
 
 ## Tests
 
@@ -86,4 +100,7 @@ server/             API (Express, Mongoose)
 
 - Stock is checked when an order is placed and again when payment starts, but not held in between. Two
   people paying for the last item at the same moment could both succeed.
-- Refunds are made in the Stripe dashboard. Cancelling an order here does not refund it.
+- Refunds are made in the Stripe dashboard. Cancelling an order here does not refund it
+  or put its items back in stock.
+- The login token is kept in the browser's local storage, where injected scripts could read it. An
+  `HttpOnly` cookie would be safer.

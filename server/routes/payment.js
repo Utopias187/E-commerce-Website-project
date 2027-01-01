@@ -52,4 +52,16 @@ router.post('/intent', protect, ctl.intent);
  */
 router.post('/confirm', protect, ctl.confirm);
 
+/**
+ * @swagger
+ * /api/payments/webhook:
+ *   post:
+ *     tags: [Payments]
+ *     summary: Called by Stripe when a payment succeeds. The signature is checked.
+ *     responses:
+ *       200: { description: Event received }
+ *       400: { description: Stripe did not sign this request }
+ */
+router.post('/webhook', ctl.webhook);
+
 module.exports = router;
