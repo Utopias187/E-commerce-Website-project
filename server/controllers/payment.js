@@ -4,6 +4,7 @@ const Order   = require('../models/Order');
 const Product = require('../models/Product');
 const httpError    = require('../utils/httpError');
 const asyncHandler = require('../utils/asyncHandler');
+const sellOrder    = require('../utils/sellOrder');
 const { toCents }  = require('../utils/money');
 
 const CURRENCY = 'usd';
@@ -25,17 +26,7 @@ async function findOwnOrder(req) {
   return order;
 }
 
-/* Mark the order paid once, and take its items out of stock. */
-async function markPaid(order) {
-  const paid = await Order.findOneAndUpdate(
-    { _id: order._id, status: 'pending' }, { status: 'paid' }, { returnDocument: 'after' });
-  if (!paid) return Order.findById(order._id); // another request got there first
-
-  await Product.bulkWrite(paid.items.map(i => ({
-    updateOne: { filter: { _id: i.product }, update: { $inc: { stock: -i.qty } } }
-  })));
-  return paid;
-}
+const markPaid = async order => await sellOrder(order._id) ?? Order.findById(order._id);
 
 /* An unpaid order can wait for days, so check stock again before taking money. */
 async function checkStock(order) {
@@ -84,4 +75,25 @@ exports.confirm = asyncHandler(async (req, res) => {
   const intent = await stripe().paymentIntents.retrieve(order.paymentIntentId);
   if (!paidInFull(intent, order)) throw httpError(402, 'Payment has not been completed');
   res.json(await markPaid(order));
+});
+
+/* Stripe calls this itself, so an order is finished even if the customer never comes back. */
+exports.webhook = asyncHandler(async (req, res) => {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) throw httpError(503, 'Stripe webhooks are not set up on this server');
+
+  let event;
+  try {
+    event = stripe().webhooks.constructEvent(req.body, req.get('Stripe-Signature'), secret);
+  } catch (err) {
+    if (err.type !== 'StripeSignatureVerificationError') throw err;
+    throw httpError(400, 'Invalid Stripe signature');
+  }
+
+  if (event.type === 'payment_intent.succeeded') {
+    const intent = event.data.object;
+    const order = await Order.findOne({ paymentIntentId: intent.id });
+    if (order && paidInFull(intent, order)) await markPaid(order);
+  }
+  res.json({ received: true });
 });

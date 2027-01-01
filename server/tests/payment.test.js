@@ -109,3 +109,53 @@ test('hides the details of an unexpected Stripe error', async () => {
   expect(res.body).toEqual({ message: 'Server error' });
   log.mock.restore();
 });
+
+const WEBHOOK_SECRET = 'whsec_test_fake';
+
+function webhook(intent, { type = 'payment_intent.succeeded', secret = WEBHOOK_SECRET } = {}) {
+  process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+  const payload = JSON.stringify({ id: 'evt_1', object: 'event', type, data: { object: intent } });
+  const signature = new Stripe('sk_test_fake').webhooks.generateTestHeaderString({ payload, secret });
+  return api('post', '/api/payments/webhook')
+    .set('Content-Type', 'application/json').set('Stripe-Signature', signature).send(payload);
+}
+
+const currentStatus = async () => (await Order.findById(order._id)).status;
+
+test('webhook finishes an order when the customer never comes back', async () => {
+  await start();
+  expect((await webhook(succeeded)).status).toBe(200);
+  expect(await currentStatus()).toBe('paid');
+  expect((await Product.findById(mug.id)).stock).toBe(3);
+});
+
+test('reduces stock once when Stripe repeats a webhook', async () => {
+  await start();
+  await Promise.all([webhook(succeeded), webhook(succeeded), confirm()]);
+  expect((await Product.findById(mug.id)).stock).toBe(3);
+});
+
+test('rejects a webhook that Stripe did not sign', async () => {
+  await start();
+  expect((await webhook(succeeded, { secret: 'whsec_wrong' })).status).toBe(400);
+  expect(await currentStatus()).toBe('pending');
+});
+
+test('webhook does not mark an underpaid order as paid', async () => {
+  await start();
+  expect((await webhook({ ...succeeded, amount_received: 50 })).status).toBe(200);
+  expect(await currentStatus()).toBe('pending');
+});
+
+test('webhook ignores other events and unknown payments', async () => {
+  await start();
+  expect((await webhook(succeeded, { type: 'payment_intent.created' })).status).toBe(200);
+  expect((await webhook({ ...succeeded, id: 'pi_other' })).status).toBe(200);
+  expect(await currentStatus()).toBe('pending');
+});
+
+test('webhook is off until its secret is set', async () => {
+  const request = webhook(succeeded);
+  delete process.env.STRIPE_WEBHOOK_SECRET;
+  expect((await request).status).toBe(503);
+});

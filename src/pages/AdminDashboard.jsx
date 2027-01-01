@@ -74,8 +74,9 @@ export default function AdminDashboard() {
               <td>{formatPrice(o.total)}</td>
               <td>
                 <select value={o.status} aria-label={`Status of order for ${o.user?.email}`} className="border p-1"
+                        disabled={o.status === 'cancelled'}
                         onChange={e => updateStatus(o._id, e.target.value)}>
-                  {STATUSES.map(s => <option key={s}>{s}</option>)}
+                  {STATUSES.map(s => <option key={s} disabled={s === 'pending'}>{s}</option>)}
                 </select>
               </td>
             </tr>
