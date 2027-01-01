@@ -17,7 +17,7 @@ export default function SearchComponent({ products }) {
   };
 
   return (
-    <form role="search" onSubmit={search} className="flex min-w-0 flex-1 gap-2 sm:max-w-md">
+    <form role="search" onSubmit={search} className="order-last flex w-full min-w-0 gap-2 sm:order-none sm:w-auto sm:max-w-md sm:flex-1">
       <input
         type="search"
         aria-label="Search products"

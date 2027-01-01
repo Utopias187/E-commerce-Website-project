@@ -10,6 +10,8 @@ const app = express();
 
 app.use(helmet());
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
+// Stripe signs the exact bytes it sends, so its webhook needs the body unparsed.
+app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '50kb' }));
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 

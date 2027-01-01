@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const { expect } = require('expect');
 const Order = require('../models/Order');
+const Product = require('../models/Product');
 const { useDatabase, logIn, addProduct, api, placeOrder, shipping } = require('./helpers');
 
 useDatabase();
@@ -77,4 +78,27 @@ test('only an admin can list all orders and change a status', async () => {
   expect((await api('get', '/api/orders/admin/all', admin)).body[0].user.email).toBe('buyer@example.com');
   expect((await api('put', statusUrl, admin).send({ status: 'shipped' })).body.status).toBe('shipped');
   expect((await api('put', statusUrl, admin).send({ status: 'free' })).status).toBe(400);
+});
+
+for (const status of ['paid', 'shipped', 'delivered'])
+  test(`takes items out of stock once when an admin marks an unpaid order ${status}`, async () => {
+    const mug = await addProduct();
+    const order = (await placeOrder(await logIn(), mug)).body;
+    const admin = await logIn({ email: 'admin@example.com', role: 'admin' });
+    const setStatus = value => api('put', `/api/orders/${order._id}/status`, admin).send({ status: value });
+
+    expect((await setStatus(status)).body).toMatchObject({ status, user: { email: 'buyer@example.com' } });
+    await setStatus('delivered');
+    expect((await Product.findById(mug.id)).stock).toBe(3);
+  });
+
+test('an order cannot go back to pending or be reopened after it is cancelled', async () => {
+  const order = (await placeOrder(await logIn(), await addProduct())).body;
+  const admin = await logIn({ email: 'admin@example.com', role: 'admin' });
+  const setStatus = value => api('put', `/api/orders/${order._id}/status`, admin).send({ status: value });
+
+  await setStatus('paid');
+  expect((await setStatus('pending')).status).toBe(409);
+  expect((await setStatus('cancelled')).body.status).toBe('cancelled');
+  expect((await setStatus('shipped')).status).toBe(409);
 });
